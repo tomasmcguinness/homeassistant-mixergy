@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import aiohttp
 import json
 from datetime import datetime
 from typing import Optional
@@ -53,6 +54,7 @@ class Tank:
         self._pv_target_current = 0
         self._pv_over_temperature = 0
         self._schedule = None
+        self._online = False
 
     @property
     def tank_id(self):
@@ -368,8 +370,11 @@ class Tank:
         async with session.get(self._latest_measurement_url, headers=headers) as resp:
 
             if resp.status != 200:
-                _LOGGER.info("Fetch of the latest measurement at %s failed with status %i", self._latest_measurement_url, resp.status)
-                return
+                _LOGGER.warning("Fetch of the latest measurement at %s failed with status %i", self._latest_measurement_url, resp.status)
+                if resp.status == 401:
+                    # Drop the rejected token so the next poll logs in again.
+                    self._token = ""
+                return False
 
             tank_result = await resp.json()
             _LOGGER.debug(tank_result)
@@ -460,6 +465,8 @@ class Tank:
                     self._indirect_heat_source = False
                     self._electric_heat_source = False
                     self._heatpump_heat_source = False
+
+            return True
 
     async def fetch_settings(self):
 
@@ -584,15 +591,23 @@ class Tank:
 
         _LOGGER.info('Fetching data....')
 
-        await self.authenticate()
+        # The tank is only online when we got a fresh measurement, so a failed fetch
+        # makes its entities unavailable instead of showing the last readings.
+        try:
+            await self.authenticate()
 
-        await self.fetch_tank_information()
+            await self.fetch_tank_information()
 
-        await self.fetch_last_measurement()
+            self._online = await self.fetch_last_measurement() is True
 
-        await self.fetch_settings()
+            if self._online:
+                await self.fetch_settings()
 
-        await self.fetch_schedule()
+                await self.fetch_schedule()
+
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            _LOGGER.warning("Fetch of Mixergy data failed: %r", err)
+            self._online = False
 
         await self.publish_updates()
 
@@ -608,7 +623,7 @@ class Tank:
 
     @property
     def online(self):
-        return True
+        return self._online
 
     @property
     def hot_water_temperature(self):
