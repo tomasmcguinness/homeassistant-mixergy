@@ -83,8 +83,7 @@ This integration is useful as it provides the state of your Mixergy tank via the
 * Ensure authentication token expiry is handled correctly. (Been told the token doesn't expire at present)
 * ~~Create a nice Lovelace card that provides a visual representation of the tank's state.~~
 * Add the Card as a HACS package.
-* Get this component merged into the HomeAssistant core?
-* Update the Mixergy icon and support dark mode
+* ~~Update the Mixergy icon and support dark mode~~
 * ~~Get the Mixergy icon added, to improve the installation~~
 * ~~Support *away* by controlling tank's holiday mode~~
 
